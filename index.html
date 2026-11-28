@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>POS Kasir Cloud</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    
+    <!-- Library Offline/CDN -->
+    <script src="https://unpkg.com/dexie@3.2.4/dist/dexie.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+    <style>
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { margin: 0; padding: 0; background: #f3f4f6; color: #1f2937; padding-bottom: 85px; }
+        header { background: #2563eb; color: white; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        header h1 { margin: 0; font-size: 18px; }
+        .badge { background: rgba(255,255,255,0.2); padding: 4px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        
+        nav { display: flex; background: white; border-bottom: 1px solid #e5e7eb; position: sticky; top: 52px; z-index: 99; overflow-x: auto; }
+        nav button { flex: 1; padding: 12px 6px; border: none; background: none; font-weight: 600; font-size: 12px; color: #6b7280; cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; }
+        nav button.active { color: #2563eb; border-bottom-color: #2563eb; }
+        
+        .tab-content { display: none; padding: 14px; max-width: 600px; margin: 0 auto; }
+        .tab-content.active { display: block; }
+        
+        .card { background: white; border-radius: 10px; padding: 14px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+        .card h3 { margin: 0 0 10px 0; font-size: 16px; color: #111827; }
+        
+        input, select { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; background: white; }
+        input:focus, select:focus { outline: none; border-color: #2563eb; }
+        
+        .btn { background: #2563eb; color: white; border: none; padding: 10px 14px; border-radius: 8px; font-weight: 600; font-size: 14px; cursor: pointer; width: 100%; margin-bottom: 8px; }
+        .btn:active { opacity: 0.85; }
+        .btn-success { background: #16a34a; }
+        .btn-outline { background: white; color: #374151; border: 1px solid #d1d5db; }
+        .btn-sm { padding: 6px 10px; font-size: 12px; width: auto; margin: 0; }
+        
+        .grid-produk { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+        .item-produk { border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px; cursor: pointer; background: #fafafa; transition: 0.1s; }
+        .item-produk:active { background: #eff6ff; border-color: #2563eb; }
+        
+        .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #f3f4f6; }
+        .row:last-child { border-bottom: none; }
+        .text-muted { color: #6b7280; font-size: 12px; }
+
+        .floating-cart { position: fixed; bottom: 0; left: 0; right: 0; background: #0f172a; color: white; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; z-index: 98; box-shadow: 0 -2px 10px rgba(0,0,0,0.15); }
+        .floating-cart button { background: #2563eb; color: white; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>POS Kasir Cloud</h1>
+    <span class="badge" id="active-db-badge">Toko Utama</span>
+</header>
+
+<nav>
+    <button class="active" onclick="switchTab('kasir', this)">Kasir</button>
+    <button onclick="switchTab('stok', this)">Stok</button>
+    <button onclick="switchTab('kasbon', this)">Kas Bon</button>
+    <button onclick="switchTab('riwayat', this)">Riwayat</button>
+    <button onclick="switchTab('database', this)">Cloud & DB</button>
+</nav>
+
+<!-- TAB 1: TRANSAKSI KASIR -->
+<section id="tab-kasir" class="tab-content active">
+    <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h3 id="judul-pilih-produk" style="margin:0;">Produk Pilihan</h3>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-all-kasir" onclick="toggleSemuaProdukKasir()" style="display:none;">
+                Lihat Semua
+            </button>
+        </div>
+        <div style="display:flex; gap:8px; margin-bottom:10px;">
+            <input type="text" id="search-produk" placeholder="Ketik nama atau scan barcode..." oninput="renderKasirProducts()" onkeydown="cekEnterCariBarcode(event)" style="margin:0; flex:1;">
+            <button class="btn btn-sm" style="background:#0f172a; white-space:nowrap;" onclick="bukaScannerBarcode('kasir')">
+                Scan Barcode
+            </button>
+        </div>
+        <div id="kasir-product-list" class="grid-produk"></div>
+    </div>
+
+    <div class="card" id="card-keranjang">
+        <h3>Keranjang Belanja</h3>
+        <div id="cart-list"><p class="text-muted">Belum ada barang dipilih.</p></div>
+
+        <hr style="border:0; border-top:1px solid #e5e7eb; margin:12px 0;">
+        <div class="row" style="padding:4px 0;">
+            <span class="text-muted">Subtotal</span>
+            <span id="cart-subtotal" class="text-muted">Rp 0</span>
+        </div>
+        <div style="display:flex; gap:8px; margin:6px 0 10px 0;">
+            <select id="discount-type" onchange="renderCart()" style="width:95px; margin:0; padding:8px;">
+                <option value="nominal">Pot. Rp</option>
+                <option value="percent">Pot. %</option>
+            </select>
+            <input type="number" id="discount-value" placeholder="Diskon (0)" min="0" oninput="renderCart()" style="margin:0; flex:1;">
+        </div>
+        <div class="row">
+            <strong>Total Bayar</strong>
+            <strong id="cart-total" style="font-size:18px; color:#2563eb;">Rp 0</strong>
+        </div>
+
+        <div style="margin-top:8px;">
+            <label class="text-muted" for="payment-method">Metode Pembayaran:</label>
+            <select id="payment-method" onchange="toggleMetodeBayar()">
+                <option value="tunai">1. Tunai (Cash)</option>
+                <option value="qris">2. QRIS (Otomatis Nominal)</option>
+                <option value="transfer">3. Transfer Bank</option>
+                <option value="campur">4. Bayar Campur (Tunai + QRIS/TF)</option>
+                <option value="kasbon">5. Kas Bon / Hutang Pelanggan</option>
+            </select>
+        </div>
+
+        <!-- KOTAK BAYAR CAMPUR (SPLIT PAYMENT) -->
+        <div id="split-payment-fields" style="display:none; background:#eff6ff; padding:10px; border-radius:8px; border:1px solid #bfdbfe; margin-bottom:10px;">
+            <label class="text-muted">Jenis Pembayaran Non-Tunai:</label>
+            <select id="split-noncash-type" onchange="toggleMetodeBayar()" style="margin-bottom:8px;">
+                <option value="qris">QRIS (Otomatis Nominal)</option>
+                <option value="transfer">Transfer Bank (Tampilkan Rekening)</option>
+            </select>
+            <label class="text-muted">Nominal Non-Tunai (Rp):</label>
+            <input type="number" id="split-noncash-input" placeholder="Misal: 10000" oninput="onInputSplitNonCash()">
+            <label class="text-muted">Uang Tunai Fisik Diterima (Rp):</label>
+            <input type="number" id="split-cash-input" placeholder="Sisa tunai yang dibayarkan" oninput="hitungKembalian()" style="margin-bottom:0;">
+        </div>
+
+        <!-- KOTAK QRIS DINAMIS OTOMATIS -->
+        <div id="qris-dynamic-box" style="display:none; background:#f8fafc; padding:12px; border-radius:8px; border:1px solid #cbd5e1; margin-bottom:10px; text-align:center;">
+            <select id="select-active-qris" onchange="renderDynamicQrisCode()" style="margin-bottom:8px;"></select>
+            <div id="qris-qr-canvas" style="display:flex; justify-content:center; align-items:center; background:white; padding:12px; border-radius:8px; width:fit-content; margin:0 auto; border:1px solid #e2e8f0;"></div>
+            <div id="qris-nominal-info" style="font-weight:700; color:#0f172a; font-size:15px; margin-top:8px;">Rp 0</div>
+            <div class="text-muted" id="qris-hint-text" style="margin-bottom:8px;">Scan langsung atau kirim gambar QR ke WA pembeli.</div>
+            <button type="button" class="btn btn-outline btn-sm" style="border-color:#2563eb; color:#2563eb; width:100%;" onclick="bagikanKartuQrisKasir()">
+                Bagikan / Simpan Gambar QR
+            </button>
+        </div>
+
+        <!-- KOTAK DAFTAR REKENING BANK TRANSFER -->
+        <div id="transfer-info-box" style="display:none; background:#f0f9ff; padding:10px; border-radius:8px; border:1px solid #bae6fd; margin-bottom:10px;">
+            <div style="font-size:12px; font-weight:700; color:#0369a1; margin-bottom:6px;">Rekening Tujuan Transfer:</div>
+            <div id="kasir-bank-cards"></div>
+        </div>
+
+        <!-- KOTAK PELANGGAN KAS BON -->
+        <div id="kasbon-fields" style="display:none; background:#fffbeb; padding:10px; border-radius:8px; border:1px solid #fde68a; margin-bottom:10px;">
+            <div style="display:flex; gap:6px; margin-bottom:8px;">
+                <select id="select-saved-customer" onchange="pilihPelangganTersimpan()" style="margin:0; flex:1;">
+                    <option value="">-- Pilih Pelanggan Tersimpan / Ketik Baru --</option>
+                </select>
+                <button type="button" class="btn btn-outline btn-sm" style="color:#dc2626; border-color:#fecaca;" onclick="hapusPelangganTerpilih()" title="Hapus nama dari daftar">Hapus</button>
+            </div>
+            <input type="text" id="customer-name" placeholder="Nama Pelanggan (Wajib untuk Kas Bon)">
+            <div style="display:flex; gap:6px;">
+                <input type="text" id="customer-note" placeholder="No. WA / Alamat / Catatan (Opsional)" style="margin-bottom:0; flex:1;">
+                <button type="button" class="btn btn-outline btn-sm" style="border-color:#0284c7; color:#0284c7; white-space:nowrap;" onclick="ambilKontakUntukKasbon()" title="Ambil dari Kontak HP">
+                    Kontak HP
+                </button>
+            </div>
+        </div>
+
+        <!-- INPUT UANG TUNAI STANDAR & TOMBOL PECAHAN CEPAT -->
+        <div id="standard-cash-box">
+            <input type="number" id="cash-input" placeholder="Uang diterima (Rp)" oninput="hitungKembalian()" style="margin-bottom:6px;">
+            <div id="quick-cash-buttons" style="display:flex; gap:6px; margin-bottom:10px;">
+                <button type="button" class="btn btn-outline btn-sm" style="flex:1;" onclick="isiUangCepat('pas')">Uang Pas</button>
+                <button type="button" class="btn btn-outline btn-sm" style="flex:1;" onclick="isiUangCepat(20000)">20rb</button>
+                <button type="button" class="btn btn-outline btn-sm" style="flex:1;" onclick="isiUangCepat(50000)">50rb</button>
+                <button type="button" class="btn btn-outline btn-sm" style="flex:1;" onclick="isiUangCepat(100000)">100rb</button>
+            </div>
+        </div>
+
+        <div class="row">
+            <span id="label-kembalian-hutang">Kembalian</span>
+            <strong id="change-output">Rp 0</strong>
+        </div>
+        <button class="btn btn-success" onclick="prosesCheckout()">Simpan Transaksi</button>
+    </div>
+</section>
+
+<!-- TAB 2: STOK BARANG & KULAKAN -->
+<section id="tab-stok" class="tab-content">
+    <div class="card" id="card-form-stok">
+        <h3 id="form-stok-title">Tambah Barang Baru</h3>
+        <input type="hidden" id="edit-prod-id">
+        <div style="display:flex; gap:8px; margin-bottom:10px;">
+            <input type="text" id="prod-barcode" placeholder="Kode Barcode (Opsional)" style="margin:0; flex:1;">
+            <button class="btn btn-outline btn-sm" style="white-space:nowrap;" onclick="bukaScannerBarcode('stok')">
+                Scan Kode
+            </button>
+        </div>
+        <input type="text" id="prod-name" placeholder="Nama Barang (Wajib)">
+        <input type="number" id="prod-cost" placeholder="Harga Modal / Beli Satuan (Rp)">
+        <input type="number" id="prod-price" placeholder="Harga Jual (Rp)">
+        <input type="number" id="prod-stock" placeholder="Stok Barang">
+        <button class="btn" id="btn-simpan-produk" onclick="simpanProduk()">Simpan Barang</button>
+        <button class="btn btn-outline" id="btn-batal-edit" onclick="batalEditProduk()" style="display:none;">Batal Edit</button>
+    </div>
+
+    <!-- KARTU RENCANA KULAKAN & KALKULATOR BUDGET -->
+    <div class="card">
+        <h3>Rencana Kulakan & Kalkulator Budget</h3>
+        <p class="text-muted">Tarik otomatis barang stok kosong/menipis. Isi Harga Satuan atau Subtotal (keduanya saling terhubung otomatis).</p>
+
+        <div style="display:flex; gap:6px; margin-bottom:10px;">
+            <button type="button" class="btn btn-outline btn-sm" style="flex:1; border-color:#dc2626; color:#dc2626;" onclick="tarikOtomatisRencanaKulakan('habis')">
+                + Tarik Stok Habis (0)
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" style="flex:1; border-color:#d97706; color:#d97706;" onclick="tarikOtomatisRencanaKulakan('menipis')">
+                + Tarik Habis &amp; Menipis
+            </button>
+        </div>
+
+        <input type="text" id="search-rencana-produk" placeholder="Cari nama / barcode untuk menyaring daftar..." oninput="renderDropdownKulakan(true)" style="margin-bottom:6px;">
+        <div style="display:flex; gap:6px; margin-bottom:10px;">
+            <select id="rencana-add-prod-id" style="margin:0; flex:1;">
+                <option value="">-- Tambah Barang Manual ke Daftar --</option>
+            </select>
+            <button type="button" class="btn btn-sm" style="white-space:nowrap;" onclick="tambahManualKeRencanaKulakan()">
+                + Tambah
+            </button>
+        </div>
+
+        <input type="text" id="rencana-supplier-input" placeholder="Nama Supplier / Agen (Opsional)" style="margin-bottom:10px;">
+
+        <div style="background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:10px;">
+            <label class="text-muted" for="rencana-budget-input">Budget Belanja Kulakan (Rp):</label>
+            <input type="number" id="rencana-budget-input" placeholder="Masukkan anggaran belanja (misal: 500000)" oninput="hitungKalkulatorBudgetKulakan()" style="margin-bottom:8px;">
+
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+                <div style="background:white; padding:8px; border-radius:6px; border:1px solid #cbd5e1;">
+                    <div class="text-muted">Estimasi Total Modal</div>
+                    <strong id="rencana-total-modal" style="font-size:15px; color:#0f172a;">Rp 0</strong>
+                </div>
+                <div style="background:white; padding:8px; border-radius:6px; border:1px solid #cbd5e1;">
+                    <div class="text-muted" id="label-sisa-budget">Sisa Budget</div>
+                    <strong id="rencana-sisa-budget" style="font-size:15px; color:#16a34a;">Rp 0</strong>
+                </div>
+            </div>
+        </div>
+
+        <div id="rencana-kulak-list" style="margin-bottom:10px;">
+            <p class="text-muted">Daftar rencana kulakan masih kosong.</p>
+        </div>
+
+        <div id="rencana-kulak-actions" style="display:none; grid-template-columns: 1fr 1fr; gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" style="border-color:#16a34a; color:#16a34a;" onclick="kirimDaftarRencanaKulakanWA()">
+                Kirim Teks WA
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" style="border-color:#2563eb; color:#2563eb;" onclick="shareGambarRencanaKulakan()">
+                Share Gambar
+            </button>
+            <button type="button" class="btn btn-success btn-sm" onclick="eksekusiSemuaRencanaKeStok()">
+                Masukkan ke Stok
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" style="color:#dc2626; border-color:#fecaca;" onclick="kosongkanRencanaKulakan()">
+                Reset Daftar
+            </button>
+        </div>
+    </div>
+
+    <!-- KARTU CATAT STOK MASUK & INDIKATOR PERUBAHAN MODAL -->
+    <div class="card">
+        <h3>Catat Stok Masuk / Kulakan</h3>
+        <div style="display:flex; gap:8px; margin-bottom:8px;">
+            <input type="text" id="search-kulak-produk" placeholder="Ketik nama / barcode untuk menyaring..." oninput="renderDropdownKulakan(true)" style="margin:0; flex:1;">
+            <button type="button" class="btn btn-outline btn-sm" style="white-space:nowrap;" onclick="bukaScannerBarcode('kulak')">
+                Scan
+            </button>
+        </div>
+        <select id="kulak-product-id" onchange="isiHargaModalDefault()">
+            <option value="">-- Pilih Barang yang Dikulak --</option>
+        </select>
+        <input type="number" id="kulak-qty" placeholder="Jumlah Masuk (Qty)">
+        <input type="number" id="kulak-buy-price" placeholder="Harga Beli / Modal per Satuan (Rp)" oninput="cekIndikatorPerubahanModalKulakan()">
+        
+        <!-- INDIKATOR PERUBAHAN HARGA MODAL & SARAN HARGA JUAL -->
+        <div id="kulak-price-indicator" style="display:none; padding:10px; border-radius:8px; margin-bottom:10px; font-size:13px;"></div>
+
+        <input type="text" id="kulak-supplier" placeholder="Nama Supplier / Agen (Opsional)">
+        <button class="btn btn-success" onclick="simpanKulakan()">Tambah Stok Masuk</button>
+
+        <details style="margin-top:12px;">
+            <summary style="cursor:pointer; font-size:13px; color:#2563eb; font-weight:600;">Lihat Riwayat Kulakan Terakhir</summary>
+            <button class="btn btn-outline btn-sm" style="margin-top:10px; border-color:#16a34a; color:#16a34a;" onclick="exportKulakanKeCSV()">
+                Export Riwayat Kulakan ke CSV (Excel)
+            </button>
+            <div id="riwayat-kulak-list" style="margin-top:8px;"></div>
+        </details>
+    </div>
+
+    <div class="card">
+        <h3>Daftar Stok Tersedia</h3>
+        <input type="text" id="search-stok" placeholder="Cari nama barang atau barcode di stok..." oninput="renderStokList(true)" style="margin-bottom:8px;">
+        
+		<div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:12px;">
+            <select id="filter-status-stok" onchange="renderStokList(true)" style="margin:0;">
+                <option value="semua">Filter: Semua Barang</option>
+                <option value="habis">Filter: Stok Habis (0)</option>
+                <option value="menipis">Filter: Menipis (1 - 5)</option>
+                <option value="habis_menipis">Filter: Habis &amp; Menipis</option>
+            </select>
+            <select id="sort-stok" onchange="renderStokList(true)" style="margin:0;">
+                <option value="az">Urutkan: Abjad (A - Z)</option>
+                <option value="stok_sedikit">Urutkan: Stok Sedikit → Banyak</option>
+            </select>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-bottom:8px;">
+            <button class="btn btn-outline btn-sm" style="flex:1; border-color:#16a34a; color:#16a34a;" onclick="exportStokKeCSV()">
+                Export Stok (CSV)
+            </button>
+            <button class="btn btn-outline btn-sm" style="flex:1; border-color:#2563eb; color:#2563eb;" onclick="document.getElementById('input-import-csv').click()">
+                Import Barang (CSV)
+            </button>
+            <input type="file" id="input-import-csv" accept=".csv, text/csv" style="display:none;" onchange="handleImportCSV(event)">
+        </div>
+
+        <div style="display:flex; gap:8px; margin-bottom:12px;">
+            <button class="btn btn-outline btn-sm" onclick="togglePilihSemuaLabel()">
+                Pilih / Batal Semua
+            </button>
+            <button class="btn btn-sm" id="btn-cetak-massal" style="flex:1; background:#0d9488;" onclick="handleCetakLabelMassal()">
+                Cetak Label Terpilih (0)
+            </button>
+        </div>
+
+        <div id="stok-list"></div>
+    </div>
+</section>
+
+<!-- TAB 3: KAS BON / PIUTANG PELANGGAN -->
+<section id="tab-kasbon" class="tab-content">
+    <div class="card">
+        <h3>Ringkasan Piutang Pelanggan</h3>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+            <div style="background:#fef2f2; padding:12px; border-radius:8px; border:1px solid #fecaca;">
+                <div class="text-muted">Total Belum Lunas</div>
+                <strong id="total-piutang" style="font-size:18px; color:#dc2626;">Rp 0</strong>
+            </div>
+            <div style="background:#fffbeb; padding:12px; border-radius:8px; border:1px solid #fde68a;">
+                <div class="text-muted">Jumlah Nota Bon</div>
+                <strong id="jumlah-nota-bon" style="font-size:18px; color:#d97706;">0 Nota</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Daftar Tagihan Belum Lunas</h3>
+        <input type="text" id="search-kasbon" placeholder="Cari nama pelanggan atau no. nota..." oninput="renderKasbonList()">
+        <div id="kasbon-list"><p class="text-muted">Tidak ada tagihan kas bon yang belum lunas.</p></div>
+    </div>
+
+    <div class="card">
+        <details>
+            <summary style="cursor:pointer; font-weight:700; font-size:15px; color:#15803d;">
+                Riwayat Pembayaran &amp; Pelunasan (<span id="jumlah-bon-lunas">0</span>)
+            </summary>
+            <p class="text-muted" style="margin-top:6px;">Dikelompokkan per kejadian cicilan atau pelunasan gabungan.</p>
+            <div id="kasbon-lunas-list" style="margin-top:10px;"></div>
+        </details>
+    </div>
+</section>
+
+<!-- TAB 4: RIWAYAT TRANSAKSI, PENGELUARAN & LABA BERSIH -->
+<section id="tab-riwayat" class="tab-content">
+    <div class="card">
+        <h3>Ringkasan Keuangan</h3>
+        <label class="text-muted" for="filter-periode">Periode Laporan:</label>
+        <select id="filter-periode" onchange="ubahModePeriode()">
+            <option value="harian" selected>Harian (Hari Ini)</option>
+            <option value="mingguan">Mingguan (Senin - Minggu)</option>
+            <option value="bulanan">Bulanan</option>
+            <option value="custom">Custom Tanggal (Rentang)</option>
+            <option value="semua">Semua Waktu</option>
+        </select>
+
+        <div id="box-filter-tanggal">
+            <input type="date" id="filter-tanggal" onchange="renderRiwayatTransaksi()">
+            <div id="info-rentang-mingguan" class="text-muted" style="margin:-4px 0 10px 0; display:none;"></div>
+        </div>
+
+        <div id="box-filter-bulan" style="display:none;">
+            <input type="month" id="filter-bulan" onchange="renderRiwayatTransaksi()">
+        </div>
+
+        <div id="box-filter-custom" style="display:none; gap:8px;">
+            <div style="flex:1;">
+                <span class="text-muted">Dari:</span>
+                <input type="date" id="filter-tgl-mulai" onchange="renderRiwayatTransaksi()">
+            </div>
+            <div style="flex:1;">
+                <span class="text-muted">Sampai:</span>
+                <input type="date" id="filter-tgl-akhir" onchange="renderRiwayatTransaksi()">
+            </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-top:6px;">
+            <div style="background:#eff6ff; padding:10px; border-radius:8px; border:1px solid #bfdbfe;">
+                <div class="text-muted">Omzet (<span id="jumlah-nota-harian">0</span> Nota)</div>
+                <strong id="omzet-harian" style="font-size:16px; color:#1d4ed8;">Rp 0</strong>
+            </div>
+            <div style="background:#fefce8; padding:10px; border-radius:8px; border:1px solid #fef08a;">
+                <div class="text-muted">Laba Kotor</div>
+                <strong id="laba-kotor-harian" style="font-size:16px; color:#a16207;">Rp 0</strong>
+            </div>
+            <div style="background:#fef2f2; padding:10px; border-radius:8px; border:1px solid #fecaca;">
+                <div class="text-muted">Pengeluaran Ops</div>
+                <strong id="pengeluaran-harian" style="font-size:16px; color:#dc2626;">Rp 0</strong>
+            </div>
+            <div style="background:#f0fdf4; padding:10px; border-radius:8px; border:1px solid #bbf7d0;">
+                <div class="text-muted">Laba Bersih</div>
+                <strong id="laba-bersih-harian" style="font-size:16px; color:#15803d;">Rp 0</strong>
+            </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-top:8px;">
+            <div style="background:#f8fafc; padding:8px 10px; border-radius:8px; border:1px solid #e2e8f0;">
+                <div class="text-muted">Tunai Masuk (Laci)</div>
+                <strong id="total-tunai-laci" style="font-size:14px; color:#0f172a;">Rp 0</strong>
+            </div>
+            <div style="background:#f8fafc; padding:8px 10px; border-radius:8px; border:1px solid #e2e8f0;">
+                <div class="text-muted">QRIS / Transfer</div>
+                <strong id="total-nontunai-rek" style="font-size:14px; color:#2563eb;">Rp 0</strong>
+            </div>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-top:12px;">
+            <button class="btn btn-outline btn-sm" style="flex:1; border-color:#16a34a; color:#16a34a;" onclick="exportRiwayatKeCSV(true)">
+                Export Periode Ini (CSV)
+            </button>
+            <button class="btn btn-outline btn-sm" style="flex:1; border-color:#2563eb; color:#2563eb;" onclick="exportRiwayatKeCSV(false)">
+                Export Semua Waktu (CSV)
+            </button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Catat Pengeluaran Operasional</h3>
+        <div style="display:flex; gap:8px;">
+            <select id="exp-category" style="flex:1;">
+                <option value="Listrik & Air">Listrik & Air</option>
+                <option value="Plastik & Kemasan">Plastik & Kemasan</option>
+                <option value="Gaji Karyawan">Gaji Karyawan</option>
+                <option value="Transport / Bensin">Transport / Bensin</option>
+                <option value="Sewa & Kebersihan">Sewa & Kebersihan</option>
+                <option value="Lain-lain">Lain-lain</option>
+            </select>
+            <input type="number" id="exp-amount" placeholder="Nominal (Rp)" style="flex:1;">
+        </div>
+        <input type="text" id="exp-desc" placeholder="Keterangan (misal: Token listrik toko, kresek ukuran sedang)">
+        <button class="btn" style="background:#dc2626;" onclick="simpanPengeluaran()">Simpan Pengeluaran</button>
+
+        <div id="pengeluaran-list" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="card">
+        <h3>Daftar Nota & Detail Item</h3>
+        <input type="text" id="search-riwayat-nota" placeholder="Cari No. Nota (INV-...), nama barang, atau pelanggan..." oninput="renderRiwayatTransaksi()" style="margin-bottom:10px;">
+        <div id="riwayat-list"><p class="text-muted">Belum ada transaksi pada periode ini.</p></div>
+    </div>
+</section>
+
+<!-- TAB 5: DATABASE, CLOUD & PRINTER -->
+<section id="tab-database" class="tab-content">
+    <div class="card">
+        <h3>Identitas Toko (Header Struk)</h3>
+        <p class="text-muted">Tampil di bagian atas struk cetak thermal maupun struk gambar.</p>
+        <input type="text" id="setting-store-name" placeholder="Nama Toko (Wajib)">
+        <input type="text" id="setting-store-address" placeholder="Alamat Toko (Opsional)">
+        <input type="text" id="setting-store-contact" placeholder="No. HP / WhatsApp / IG Toko (Opsional)">
+        <button class="btn btn-success" onclick="simpanPengaturanToko()">Simpan Identitas Toko</button>
+    </div>
+
+    <!-- PENGATURAN MULTI-REKENING BANK TRANSFER -->
+    <div class="card">
+        <h3>Rekening Bank Transfer (Multi-Rekening)</h3>
+        <p class="text-muted">Daftar rekening yang akan ditampilkan saat pembeli membayar via Transfer Bank.</p>
+        <input type="text" id="bank-name-input" placeholder="Nama Bank / E-Wallet (misal: BCA / BRI / DANA)">
+        <input type="text" id="bank-number-input" placeholder="Nomor Rekening / Nomor HP">
+        <input type="text" id="bank-holder-input" placeholder="Atas Nama Pemilik Rekening">
+        <button class="btn" style="background:#0369a1;" onclick="tambahRekeningBank()">Simpan Rekening Bank</button>
+        <div id="saved-bank-list" style="margin-top:8px;"></div>
+    </div>
+
+    <!-- PENGATURAN MULTI-AKUN QRIS DINAMIS -->
+    <div class="card">
+        <h3>Pengaturan QRIS Dinamis (Multi-Akun)</h3>
+        <p class="text-muted">Daftarkan QRIS statis toko (Utama / Cadangan). Saat kasir memilih QRIS, nominal belanja otomatis tertanam di QR.</p>
+        <input type="text" id="qris-account-label" placeholder="Nama Akun QRIS (misal: QRIS Utama BCA / QRIS Cadangan)">
+        <div style="display:flex; gap:8px; margin-bottom:8px;">
+            <button type="button" class="btn btn-outline btn-sm" style="flex:1;" onclick="bukaScannerBarcode('qris')">
+                Scan QRIS (Kamera)
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" style="flex:1;" onclick="document.getElementById('input-qris-image').click()">
+                Pilih Foto QRIS (Galeri)
+            </button>
+            <input type="file" id="input-qris-image" accept="image/*" style="display:none;" onchange="scanQrisDariGambar(event)">
+        </div>
+        <div id="reader-file-temp" style="display:none;"></div>
+        <input type="text" id="qris-raw-payload" placeholder="Kode data QRIS (otomatis terisi setelah scan / tempel manual)">
+        <button class="btn" style="background:#0f172a;" onclick="tambahAkunQris()">Simpan Akun QRIS</button>
+        <div id="saved-qris-list" style="margin-top:8px;"></div>
+    </div>
+
+    <div class="card">
+        <h3>Ganti Sumber Database Lokal</h3>
+        <p class="text-muted">Pilih database lokal atau buat baru untuk memisahkan data toko/cabang.</p>
+        <div style="display:flex; gap:8px; margin-bottom:10px;">
+            <input type="text" id="new-db-name" placeholder="Nama DB baru (misal: cabang_2)" style="margin:0;">
+            <button class="btn btn-sm" onclick="buatDbBaru()">Buat & Pakai</button>
+        </div>
+        <div id="local-db-list"></div>
+    </div>
+
+    <div class="card">
+        <h3>Backup & Restore Manual (File JSON)</h3>
+        <p class="text-muted">Simpan cadangan database ke memori HP atau pulihkan dari file backup sebelumnya.</p>
+        <div style="display:flex; gap:8px;">
+            <button class="btn" style="flex:1; margin:0;" onclick="exportBackupJsonManual()">
+                Simpan Backup (.json)
+            </button>
+            <button class="btn btn-outline" style="flex:1; margin:0; border-color:#2563eb; color:#2563eb;" onclick="document.getElementById('input-restore-json').click()">
+                Restore File (.json)
+            </button>
+            <input type="file" id="input-restore-json" accept=".json, application/json" style="display:none;" onchange="handleRestoreJsonManual(event)">
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Sinkronisasi Google Drive</h3>
+        <p class="text-muted" id="drive-status">Status: Belum terhubung ke Google Drive</p>
+
+        <div id="drive-login-box">
+            <button type="button" class="btn" id="btn-login-drive" onclick="loginGoogleDrive()">
+                Hubungkan Akun Google
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-login-drive-browser" style="width:100%; border-color:#0284c7; color:#0284c7;" onclick="loginGoogleDriveBrowser()">
+                Login via Browser (Alternatif Non-GMS)
+            </button>
+        </div>
+
+        <div id="drive-autosync-box" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px; margin:10px 0;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                <div>
+                    <strong style="font-size:13px; color:#0f172a; display:block;">Auto-Sync Otomatis ke Drive</strong>
+                    <span class="text-muted" id="auto-sync-status">Nonaktif (Backup manual saja)</span>
+                </div>
+                <label style="position:relative; display:inline-block; width:46px; height:26px; flex-shrink:0; margin:0; cursor:pointer;">
+                    <input type="checkbox" id="toggle-auto-sync" onchange="ubahStatusAutoSync(this.checked)" style="opacity:0; width:0; height:0; margin:0;">
+                    <span id="slider-auto-sync" style="position:absolute; inset:0; background:#cbd5e1; border-radius:26px; transition:0.2s;">
+                        <span id="knob-auto-sync" style="position:absolute; left:3px; top:3px; width:20px; height:20px; background:white; border-radius:50%; transition:0.2s; box-shadow:0 1px 2px rgba(0,0,0,0.2);"></span>
+                    </span>
+                </label>
+            </div>
+        </div>
+
+        <button type="button" class="btn" id="btn-upload-drive" onclick="handleUploadDrive()" style="display:none;">Upload Database Aktif ke Drive</button>
+        <button type="button" class="btn btn-outline" id="btn-refresh-drive" onclick="loadDriveDbList()" style="display:none;">Muat Daftar File di Drive</button>
+        <button type="button" class="btn btn-outline" id="btn-switch-drive" onclick="gantiAkunGoogleDrive()" style="display:none; color:#d97706; border-color:#fde68a;">Ganti Akun Google</button>
+		<button type="button" class="btn btn-outline" id="btn-logout-drive" onclick="logoutGoogleDrive()" style="display:none; color:#dc2626; border-color:#fecaca;">Keluar dari Akun Google</button>
+        <div id="drive-db-list" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="card">
+        <h3>Printer Thermal (Bluetooth / USB)</h3>
+        <label class="text-muted" for="printer-mode-select">Jenis Koneksi Printer:</label>
+        <select id="printer-mode-select" onchange="ubahModePrinter()">
+            <option value="bluetooth">Bluetooth Thermal</option>
+            <option value="usb">USB OTG / Kabel USB</option>
+        </select>
+
+        <p class="text-muted" id="printer-status">Printer tersimpan: Belum diatur</p>
+
+        <div id="printer-box-bluetooth">
+            <button type="button" class="btn btn-outline" onclick="cariPrinterBluetooth()">Cari Perangkat Bluetooth</button>
+        </div>
+
+        <div id="printer-box-usb" style="display:none;">
+            <button type="button" class="btn btn-outline" onclick="cariPrinterUSB()">Cari Printer USB (OTG / Kabel)</button>
+        </div>
+
+        <div id="printer-list" style="margin-top:10px;"></div>
+
+        <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px; border-color:#0d9488; color:#0d9488; width:100%;" onclick="ujiCetakPrinter()">
+            Tes Cetak Printer
+        </button>
+    </div>
+
+    <!-- TENTANG APLIKASI / KREDIT -->
+    <div style="text-align:center; padding:14px 8px 6px 8px; color:#94a3b8; font-size:12px;">
+        <div style="font-weight:600; color:#64748b; letter-spacing:0.3px;">POS Kasir Cloud</div>
+        <div style="margin-top:2px;">Dirakit dengan baris kode &amp; sepenuh <span style="color:#ef4444;">♥</span> oleh <strong style="color:#475569;">YOUJIE</strong></div>
+    </div>
+</section>
+
+<!-- BAR KERANJANG MELAYANG -->
+<div id="floating-cart-bar" class="floating-cart" style="display:none;">
+    <div>
+        <div style="font-size:11px; color:#94a3b8;" id="floating-cart-count">0 Item di Keranjang</div>
+        <strong style="font-size:16px;" id="floating-cart-total">Rp 0</strong>
+    </div>
+    <button onclick="scrollToKeranjang()">Lihat & Bayar ↓</button>
+</div>
+
+<!-- MODAL PEMBAYARAN CICIL / LUNASI KAS BON -->
+<div id="modal-bayar-kasbon" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:998; padding:16px; align-items:center; justify-content:center; overflow-y:auto;">
+    <div style="background:white; border-radius:12px; padding:18px; width:100%; max-width:400px;">
+        <h3 id="modal-kasbon-title" style="margin-bottom:4px;">Pembayaran Kas Bon</h3>
+        <p id="modal-kasbon-subtitle" class="text-muted" style="margin-bottom:10px;"></p>
+
+        <label class="text-muted">Nominal Pembayaran (Rp):</label>
+        <input type="number" id="kasbon-pay-amount" oninput="updateTampilanBayarKasbon()">
+
+        <label class="text-muted">Metode Pembayaran:</label>
+        <select id="kasbon-pay-method" onchange="updateTampilanBayarKasbon()">
+            <option value="tunai">Tunai (Uang Fisik Laci)</option>
+            <option value="qris">QRIS (Otomatis Nominal)</option>
+            <option value="transfer">Transfer Bank</option>
+        </select>
+
+        <div id="kasbon-qris-box" style="display:none; background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #cbd5e1; margin-bottom:10px; text-align:center;">
+            <select id="select-kasbon-qris" onchange="updateTampilanBayarKasbon()" style="margin-bottom:8px;"></select>
+            <div id="kasbon-qr-canvas" style="display:flex; justify-content:center; align-items:center; background:white; padding:10px; border-radius:8px; width:fit-content; margin:0 auto; border:1px solid #e2e8f0;"></div>
+            <div id="kasbon-qris-nominal" style="font-weight:700; font-size:14px; margin:6px 0 8px 0;">Rp 0</div>
+            <button type="button" class="btn btn-outline btn-sm" style="border-color:#2563eb; color:#2563eb; width:100%;" onclick="bagikanKartuQrisKasbon()">
+                Bagikan / Simpan Gambar QR
+            </button>
+        </div>
+
+        <div id="kasbon-transfer-box" style="display:none; background:#f0f9ff; padding:10px; border-radius:8px; border:1px solid #bae6fd; margin-bottom:10px;">
+            <div style="font-size:12px; font-weight:700; color:#0369a1; margin-bottom:6px;">Rekening Tujuan Transfer:</div>
+            <div id="kasbon-bank-cards"></div>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-top:10px;">
+            <button type="button" class="btn btn-outline" style="flex:1; margin:0;" onclick="tutupModalBayarKasbon()">Batal</button>
+            <button type="button" class="btn btn-success" style="flex:1; margin:0;" onclick="prosesSimpanBayarKasbon()">Simpan Pembayaran</button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL BUKTI PEMBAYARAN / PELUNASAN KAS BON GABUNGAN -->
+<div id="modal-bukti-kasbon" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:998; padding:20px; align-items:center; justify-content:center;">
+    <div style="background:white; border-radius:12px; padding:18px; width:100%; max-width:380px; text-align:center;">
+        <div style="font-size:34px; color:#16a34a; margin-bottom:4px;">✓</div>
+        <h3 id="modal-bukti-kasbon-title" style="margin-bottom:4px;">Pembayaran Kas Bon Dicatat!</h3>
+        <p id="modal-bukti-kasbon-info" style="font-size:13px; color:#334155; margin:6px 0 14px 0; line-height:1.45;"></p>
+
+        <button class="btn" style="background:#16a34a;" onclick="aksiShareBuktiKasbonGambarTerakhir()">
+            Bagikan Bukti (Gambar)
+        </button>
+        <button class="btn btn-outline" style="border-color:#16a34a; color:#16a34a;" onclick="aksiKirimBuktiKasbonWATerakhir()">
+            Kirim Bukti WA (Teks)
+        </button>
+        <button class="btn btn-outline" style="margin-bottom:0;" onclick="tutupModalBuktiKasbon()">
+            Selesai / Tutup
+        </button>
+    </div>
+</div>
+
+<!-- MODAL PILIHAN STRUK SETELAH CHECKOUT -->
+<div id="modal-struk-selesai" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:998; padding:20px; align-items:center; justify-content:center;">
+    <div style="background:white; border-radius:12px; padding:18px; width:100%; max-width:380px; text-align:center;">
+        <div style="font-size:34px; color:#16a34a; margin-bottom:4px;">✓</div>
+        <h3 style="margin-bottom:4px;">Transaksi Tersimpan!</h3>
+        <p id="modal-struk-info" style="font-size:14px; font-weight:600; color:#1e293b; margin:6px 0 14px 0;"></p>
+        
+        <button class="btn" style="background:#16a34a;" onclick="aksiShareGambarTerakhir()">
+            Bagikan Struk (Gambar)
+        </button>
+        <button class="btn btn-outline" style="border-color:#16a34a; color:#16a34a;" onclick="aksiKirimWATeksTerakhir()">
+            Kirim Nota WA (Teks)
+        </button>
+        <button class="btn" onclick="aksiCetakThermalTerakhir()">
+            Cetak Printer Thermal
+        </button>
+        <button class="btn btn-outline" style="margin-bottom:0;" onclick="tutupModalStrukSelesai()">
+            Selesai / Tutup
+        </button>
+    </div>
+</div>
+
+<!-- MODAL KAMERA PEMINDAI BARCODE / QRIS -->
+<div id="modal-scanner" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; padding:20px; align-items:center; justify-content:center;">
+    <div style="background:white; border-radius:12px; padding:16px; width:100%; max-width:420px; text-align:center;">
+        <h3 id="scanner-modal-title" style="margin-bottom:8px;">Arahkan Kamera ke Barcode</h3>
+        <div id="reader-camera" style="width:100%; border-radius:8px; overflow:hidden; background:#000;"></div>
+        <p id="scanner-hint" class="text-muted" style="margin:10px 0;">Pastikan pencahayaan cukup terang.</p>
+        <button class="btn btn-outline" style="margin:0; color:#dc2626; border-color:#fecaca;" onclick="tutupScannerBarcode()">
+            Tutup Kamera
+        </button>
+    </div>
+</div>
+
+<!-- MODAL PEMILIH KONTAK HP -->
+<div id="modal-pilih-kontak" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:999; padding:16px; align-items:center; justify-content:center;">
+    <div style="background:white; border-radius:12px; padding:16px; width:100%; max-width:420px; max-height:82vh; display:flex; flex-direction:column;">
+        <h3 id="modal-kontak-title" style="margin:0 0 8px 0;">Pilih Kontak HP</h3>
+        <input type="text" id="search-kontak-hp" placeholder="Ketik nama atau nomor HP..." oninput="filterDaftarKontakHP()" style="margin-bottom:8px;">
+        <div id="list-kontak-hp" style="flex:1; overflow-y:auto; border:1px solid #e5e7eb; border-radius:8px; padding:6px; min-height:180px; margin-bottom:10px;">
+            <p class="text-muted" style="text-align:center; padding:20px 0;">Memuat daftar kontak...</p>
+        </div>
+        <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-outline" style="flex:1; margin:0; border-color:#0284c7; color:#0284c7;" onclick="inputKontakManualDariModal()">
+                Ketik Manual
+            </button>
+            <button type="button" class="btn btn-outline" style="flex:1; margin:0; color:#dc2626; border-color:#fecaca;" onclick="tutupModalKontakHP()">
+                Batal
+            </button>
+        </div>
+    </div>
+</div>
+
+<script src="db.js"></script>
+<script src="drive.js"></script>
+<script src="printer.js"></script>
+<script src="scanner.js"></script>
+<script src="app.js"></script>
+
+<script>
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('./sw.js')
+                .then(reg => console.log('PWA Offline siap:', reg.scope))
+                .catch(err => console.warn('Gagal mendaftarkan Service Worker:', err));
+        });
+    }
+</script>
+</body>
+</html>
