@@ -187,6 +187,7 @@ async function logoutGoogleDrive() {
 
     const tokenLama = accessToken;
     hapusSesiDrive();
+	setAutoSyncEnabled(false);
 
     if (tokenLama && typeof google !== 'undefined' && google.accounts?.oauth2) {
         try { google.accounts.oauth2.revoke(tokenLama); } catch (e) {}
@@ -216,6 +217,10 @@ async function pastikanTokenValid() {
 }
 
 async function uploadDatabaseToDrive() {
+	if (localStorage.getItem(DRIVE_WAS_CONNECTED_KEY) !== 'true') {
+        return null; 
+    }
+	
     await pastikanTokenValid();
     if (!accessToken) throw new Error('Belum login Google Drive');
 
