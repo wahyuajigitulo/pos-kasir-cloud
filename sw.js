@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pos-kasir-cache-v18';
+const CACHE_NAME = 'pos-kasir-cache-v19';
 
 const ASSETS_TO_CACHE = [
     './',
